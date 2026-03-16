@@ -1,0 +1,295 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Demo Giỏ Hàng Spring Boot</title>
+  <style>
+    body { font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; padding: 20px; background-color: #f4f7f6; }
+    .container { display: flex; flex-wrap: wrap; gap: 20px; }
+    .box { background: white; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); padding: 20px; width: 100%; max-width: 350px; }
+    input, button { margin: 8px 0; padding: 10px; width: 100%; box-sizing: border-box; border: 1px solid #ccc; border-radius: 4px; }
+    button { cursor: pointer; color: white; border: none; font-weight: bold; transition: 0.2s; border-radius: 4px; }
+    .btn-green { background-color: #28a745; } .btn-green:hover { background-color: #218838; }
+    .btn-blue { background-color: #007bff; } .btn-blue:hover { background-color: #0056b3; }
+    .btn-cyan { background-color: #17a2b8; } .btn-cyan:hover { background-color: #138496; }
+    .btn-danger { background-color: #dc3545; } .btn-danger:hover { background-color: #c82333; }
+    .btn-warning { background-color: #ffc107; color: black; } .btn-warning:hover { background-color: #e0a800; }
+    #log { font-size: 15px; font-weight: bold; padding: 10px; border-radius: 4px; display: none; margin-bottom: 20px;}
+    .log-error { background-color: #f8d7da; color: #721c24; border: 1px solid #f5c6cb; display: block !important; }
+    .log-success { background-color: #d4edda; color: #155724; border: 1px solid #c3e6cb; display: block !important; }
+    ul { list-style-type: none; padding: 0; }
+    li { background: #e9ecef; margin-bottom: 10px; padding: 15px; border-radius: 4px; font-size: 14px; display: flex; justify-content: space-between; align-items: center; }
+    .action-btns button { padding: 5px 10px; margin-left: 5px; width: auto; font-size: 16px; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+
+<h2>Ứng dụng Quản lý Giỏ hàng</h2>
+<div id="log"></div>
+
+<div class="container">
+
+  <div id="authSection" style="display: flex; gap: 20px; flex-wrap: wrap; width: 100%;">
+    <div class="box">
+      <h3>Đăng Ký</h3>
+      <input type="text" id="reg_userName" placeholder="Tên đăng nhập (userName)">
+      <input type="password" id="reg_pwd" placeholder="Mật khẩu (pwd)">
+      <input type="password" id="reg_confirmPwd" placeholder="Xác nhận mật khẩu">
+      <input type="date" id="reg_birthday" title="Ngày sinh">
+      <input type="text" id="reg_city" placeholder="Thành phố (city)">
+      <button class="btn-green" onclick="register()">Đăng Ký</button>
+    </div>
+
+    <div class="box">
+      <h3>Đăng Nhập</h3>
+      <input type="text" id="login_userName" placeholder="Tên đăng nhập">
+      <input type="password" id="login_pwd" placeholder="Mật khẩu">
+      <button class="btn-blue" onclick="login()">Đăng Nhập</button>
+    </div>
+  </div>
+
+  <div class="box hidden" id="cartSection" style="max-width: 500px; width: 100%;">
+    <div style="display: flex; justify-content: space-between; align-items: center;">
+      <h3 id="userGreeting">Giỏ Hàng</h3>
+      <button class="btn-danger" style="width: auto; padding: 5px 10px;" onclick="logout()">Đăng Xuất</button>
+    </div>
+
+    <div style="background: #f8f9fa; padding: 15px; border-radius: 4px; margin-bottom: 15px;">
+      <h4 id="formTitle">Thêm sản phẩm mới</h4>
+      <input type="hidden" id="edit_cart_id">
+      <input type="text" id="product_name" placeholder="Tên sản phẩm">
+      <input type="number" id="product_price" placeholder="Giá tiền (VD: 50000)">
+      <input type="number" id="product_qty" placeholder="Số lượng" value="1">
+
+      <button id="btn_add" class="btn-green" onclick="addToCart()">+ Thêm vào giỏ</button>
+      <div id="edit_actions" class="hidden" style="display: flex; gap: 10px;">
+        <button class="btn-warning" onclick="submitEditCart()">Cập nhật</button>
+        <button class="btn-danger" onclick="cancelEdit()">Hủy</button>
+      </div>
+    </div>
+
+    <button class="btn-cyan" onclick="getCart()">Tải / Làm mới Giỏ Hàng</button>
+    <ul id="cartList"></ul>
+  </div>
+
+</div>
+
+<script>
+  const API_URL = "http://localhost:8080";
+
+  function showLog(message, isSuccess = false) {
+    const logEl = document.getElementById("log");
+    logEl.innerText = message;
+    logEl.className = isSuccess ? "log-success" : "log-error";
+  }
+
+  function showCartUI() {
+    document.getElementById("authSection").classList.add("hidden");
+    document.getElementById("cartSection").classList.remove("hidden");
+    getCart();
+  }
+
+  function logout() {
+    localStorage.removeItem("my_jwt_token");
+    location.reload();
+  }
+
+  function parseJwt(token) {
+    try {
+      if (token.startsWith("Bearer ")) {
+        token = token.substring(7);
+      }
+      const base64Url = token.split('.')[1];
+      const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+      const jsonPayload = decodeURIComponent(window.atob(base64).split('').map(function(c) {
+        return '%' + ('00' + c.charCodeAt(0).toString(16)).slice(-2);
+      }).join(''));
+      return JSON.parse(jsonPayload);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  window.onload = function() {
+    if(localStorage.getItem("my_jwt_token")) {
+      showCartUI();
+    }
+  }
+
+  async function register() {
+    const userName = document.getElementById("reg_userName").value;
+    const pwd = document.getElementById("reg_pwd").value;
+    const confirmPwd = document.getElementById("reg_confirmPwd").value;
+    const birthday = document.getElementById("reg_birthday").value;
+    const city = document.getElementById("reg_city").value;
+
+    if (pwd !== confirmPwd) { showLog("Mật khẩu xác nhận không khớp!"); return; }
+
+    try {
+      const response = await fetch(`${API_URL}/register`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userName, pwd, confirmPwd, birthday, city })
+      });
+
+      if (response.ok) {
+        showLog("Đăng ký thành công!", true);
+        document.getElementById("login_userName").value = userName;
+        document.getElementById("login_pwd").value = pwd;
+      } else { showLog("Lỗi đăng ký"); }
+    } catch (error) { showLog("Lỗi: " + error.message); }
+  }
+
+  async function login() {
+    const userName = document.getElementById("login_userName").value;
+    const pwd = document.getElementById("login_pwd").value;
+
+    try {
+      const response = await fetch(`${API_URL}/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ userName, pwd })
+      });
+
+      if (response.ok) {
+        const token = response.headers.get("Authorization");
+        if (token) {
+          localStorage.setItem("my_jwt_token", token);
+          showLog("Đăng nhập thành công!", true);
+          showCartUI();
+        } else { showLog("Lỗi: Server không trả về Token."); }
+      } else { showLog("Sai tài khoản hoặc mật khẩu."); }
+    } catch (error) { showLog("Lỗi: " + error.message); }
+  }
+
+  async function getCart() {
+    const token = localStorage.getItem("my_jwt_token");
+    if (!token) { logout(); return; }
+
+    const payload = parseJwt(token);
+    if(!payload || !payload.username) { logout(); return; }
+
+    document.getElementById("userGreeting").innerText = `Giỏ Hàng Của ${payload.username}`;
+
+    try {
+      const response = await fetch(`${API_URL}/cart/my-cart`, {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json', 'Authorization': token }
+      });
+
+      if (response.ok) {
+        const data = await response.json();
+        const ul = document.getElementById("cartList");
+        ul.innerHTML = "";
+
+        if (data.length === 0) {
+          ul.innerHTML = `<li>Giỏ hàng của bạn đang trống.</li>`;
+        } else {
+          data.forEach(item => {
+            let li = document.createElement("li");
+            li.innerHTML = `
+              <div>
+                <strong>${item.productName}</strong> <br/>
+                <span style="color: red;">${item.productPrice} VNĐ</span> | SL: ${item.qty}
+              </div>
+              <div class="action-btns">
+                <button class="btn-warning" onclick="prepareEdit(${item.id}, '${item.productName}', ${item.productPrice}, ${item.qty})">✏️</button>
+                <button class="btn-danger" onclick="deleteCart(${item.id})">🗑️</button>
+              </div>
+            `;
+            ul.appendChild(li);
+          });
+        }
+      }
+    } catch (error) { showLog("Lỗi: " + error.message); }
+  }
+
+  async function addToCart() {
+    const token = localStorage.getItem("my_jwt_token");
+    const name = document.getElementById("product_name").value;
+    const price = document.getElementById("product_price").value;
+    const qty = document.getElementById("product_qty").value;
+
+    if(!name || !price || !qty) return;
+
+    try {
+      const response = await fetch(`${API_URL}/cart/my-cart`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': token },
+        body: JSON.stringify({
+          productName: name,
+          productPrice: parseFloat(price),
+          qty: parseInt(qty)
+        })
+      });
+
+      if (response.ok) {
+        document.getElementById("product_name").value = "";
+        getCart();
+      }
+    } catch (error) { showLog("Lỗi: " + error.message); }
+  }
+
+  async function deleteCart(cartId) {
+    if(!confirm("Xóa sản phẩm này?")) return;
+    const token = localStorage.getItem("my_jwt_token");
+    try {
+      const response = await fetch(`${API_URL}/cart/${cartId}`, {
+        method: 'DELETE',
+        headers: { 'Authorization': token }
+      });
+      if (response.ok) getCart();
+    } catch (error) { showLog("Lỗi: " + error.message); }
+  }
+
+  function prepareEdit(cartId, name, price, qty) {
+    document.getElementById("edit_cart_id").value = cartId;
+    document.getElementById("product_name").value = name;
+    document.getElementById("product_price").value = price;
+    document.getElementById("product_qty").value = qty;
+
+    document.getElementById("formTitle").innerText = "Sửa thông tin sản phẩm";
+    document.getElementById("btn_add").classList.add("hidden");
+    document.getElementById("edit_actions").classList.remove("hidden");
+  }
+
+  function cancelEdit() {
+    document.getElementById("edit_cart_id").value = "";
+    document.getElementById("product_name").value = "";
+    document.getElementById("product_price").value = "";
+    document.getElementById("product_qty").value = "1";
+
+    document.getElementById("formTitle").innerText = "Thêm sản phẩm mới";
+    document.getElementById("btn_add").classList.remove("hidden");
+    document.getElementById("edit_actions").classList.add("hidden");
+  }
+
+  async function submitEditCart() {
+    const token = localStorage.getItem("my_jwt_token");
+    const cartId = document.getElementById("edit_cart_id").value;
+    const name = document.getElementById("product_name").value;
+    const price = document.getElementById("product_price").value;
+    const qty = document.getElementById("product_qty").value;
+
+    try {
+      const response = await fetch(`${API_URL}/cart/${cartId}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json', 'Authorization': token },
+        body: JSON.stringify({
+          productName: name,
+          productPrice: parseFloat(price),
+          qty: parseInt(qty)
+        })
+      });
+
+      if (response.ok) {
+        cancelEdit();
+        getCart();
+      }
+    } catch (error) { showLog("Lỗi: " + error.message); }
+  }
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+version: '3.8'
+
+services:
+  mysql-db:
+    image: mysql:8.0
+    container_name: shop_crud
+    restart: always
+    environment:
+      MYSQL_ROOT_PASSWORD: Dantruong@30122020
+      MYSQL_DATABASE: shop_crud
+    ports:
+      - "3307:3306"
+    volumes:
+      - ./crud-shop.sql:/docker-entrypoint-initdb.d/crud-shop.sql
